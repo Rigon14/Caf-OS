@@ -1,0 +1,355 @@
+// CaféOS Database Schema
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// Users & Authentication
+model User {
+  id          String    @id @default(uuid())
+  email       String    @unique
+  name        String
+  role        UserRole
+  pinCode     String?   @map("pin_code") @db.VarChar(6)
+  isActive    Boolean   @default(true) @map("is_active")
+  createdAt   DateTime  @default(now()) @map("created_at")
+  updatedAt   DateTime  @updatedAt @map("updated_at")
+
+  // Relations
+  shifts      Shift[]
+  orders      Order[]   @relation("WaiterOrders")
+  payments    Payment[] @relation("ProcessedPayments")
+
+  @@map("users")
+}
+
+enum UserRole {
+  WAITER
+  BARISTA
+  CASHIER
+  MANAGER
+  ADMIN
+}
+
+model Shift {
+  id        String    @id @default(uuid())
+  userId    String    @map("user_id")
+  startedAt DateTime  @default(now()) @map("started_at")
+  endedAt   DateTime? @map("ended_at")
+  cafeId    String?   @map("cafe_id")
+
+  // Relations
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("shifts")
+}
+
+// Tables & Seating
+model Table {
+  id           String         @id @default(uuid())
+  tableNumber  String         @map("table_number") @db.VarChar(10)
+  capacity     Int
+  status       TableStatus    @default(AVAILABLE)
+  zone         String?        @db.VarChar(50)
+  xPosition    Float?         @map("x_position")
+  yPosition    Float?         @map("y_position")
+  cafeId       String?        @map("cafe_id")
+  createdAt    DateTime       @default(now()) @map("created_at")
+
+  // Relations
+  orders       Order[]
+  reservations Reservation[]
+
+  @@map("tables")
+}
+
+enum TableStatus {
+  AVAILABLE
+  OCCUPIED
+  RESERVED
+  CLEANING
+  OUT_OF_ORDER
+}
+
+model Reservation {
+  id              String            @id @default(uuid())
+  tableId         String            @map("table_id")
+  customerName    String            @map("customer_name")
+  customerPhone   String?           @map("customer_phone") @db.VarChar(20)
+  partySize       Int               @map("party_size")
+  reservedAt      DateTime          @map("reserved_at")
+  durationMinutes Int               @default(90) @map("duration_minutes")
+  status          ReservationStatus @default(CONFIRMED)
+  notes           String?
+
+  // Relations
+  table           Table             @relation(fields: [tableId], references: [id], onDelete: Cascade)
+
+  @@map("reservations")
+}
+
+enum ReservationStatus {
+  CONFIRMED
+  SEATED
+  COMPLETED
+  CANCELLED
+}
+
+// Menu & Products
+model Category {
+  id           String    @id @default(uuid())
+  name         String
+  displayOrder Int       @default(0) @map("display_order")
+  isActive     Boolean   @default(true) @map("is_active")
+  icon         String?
+  color        String?   @db.VarChar(7)
+
+  // Relations
+  products     Product[]
+
+  @@map("categories")
+}
+
+model Product {
+  id               String                     @id @default(uuid())
+  name             String
+  categoryId       String                     @map("category_id")
+  description      String?
+  basePrice        Decimal                    @map("base_price") @db.Decimal(10, 2)
+  costPrice        Decimal?                   @map("cost_price") @db.Decimal(10, 2)
+  preparationTime  Int                        @default(5) @map("preparation_time")
+  isActive         Boolean                    @default(true) @map("is_active")
+  imageUrl         String?                    @map("image_url") @db.VarChar(500)
+  allergens        String[]
+  nutritionalInfo  Json?                      @map("nutritional_info")
+  displayOrder     Int                        @default(0) @map("display_order")
+
+  // Relations
+  category         Category                   @relation(fields: [categoryId], references: [id])
+  variants         ProductVariant[]
+  customizations   ProductCustomization[]
+  orderItems       OrderItem[]
+  recipes          ProductRecipe[]
+
+  @@map("products")
+}
+
+model ProductVariant {
+  id            String      @id @default(uuid())
+  productId     String      @map("product_id")
+  name          String
+  priceModifier Decimal     @default(0) @map("price_modifier") @db.Decimal(10, 2)
+  isDefault     Boolean     @default(false) @map("is_default")
+
+  // Relations
+  product       Product     @relation(fields: [productId], references: [id], onDelete: Cascade)
+  orderItems    OrderItem[]
+
+  @@map("product_variants")
+}
+
+model ProductCustomization {
+  id           String                   @id @default(uuid())
+  productId    String                   @map("product_id")
+  name         String
+  type         CustomizationType
+  isRequired   Boolean                  @default(false) @map("is_required")
+  displayOrder Int                      @default(0) @map("display_order")
+
+  // Relations
+  product      Product                  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  options      CustomizationOption[]
+
+  @@map("product_customizations")
+}
+
+enum CustomizationType {
+  SINGLE_SELECT
+  MULTI_SELECT
+  QUANTITY
+}
+
+model CustomizationOption {
+  id               String                    @id @default(uuid())
+  customizationId  String                    @map("customization_id")
+  name             String
+  priceModifier    Decimal                   @default(0) @map("price_modifier") @db.Decimal(10, 2)
+  isDefault        Boolean                   @default(false) @map("is_default")
+  displayOrder     Int                       @default(0) @map("display_order")
+
+  // Relations
+  customization    ProductCustomization      @relation(fields: [customizationId], references: [id], onDelete: Cascade)
+  itemCustomizations ItemCustomization[]
+
+  @@map("customization_options")
+}
+
+// Orders & Payments
+model Order {
+  id             String      @id @default(uuid())
+  orderNumber    String      @unique @map("order_number") @db.VarChar(20)
+  tableId        String?     @map("table_id")
+  waiterId       String      @map("waiter_id")
+  status         OrderStatus @default(DRAFT)
+  subtotal       Decimal     @default(0) @db.Decimal(10, 2)
+  taxAmount      Decimal     @default(0) @map("tax_amount") @db.Decimal(10, 2)
+  discountAmount Decimal     @default(0) @map("discount_amount") @db.Decimal(10, 2)
+  totalAmount    Decimal     @default(0) @map("total_amount") @db.Decimal(10, 2)
+  customerCount  Int         @default(1) @map("customer_count")
+  notes          String?
+  createdAt      DateTime    @default(now()) @map("created_at")
+  updatedAt      DateTime    @updatedAt @map("updated_at")
+  completedAt    DateTime?   @map("completed_at")
+
+  // Relations
+  table          Table?      @relation(fields: [tableId], references: [id])
+  waiter         User        @relation("WaiterOrders", fields: [waiterId], references: [id])
+  items          OrderItem[]
+  payments       Payment[]
+
+  @@map("orders")
+}
+
+enum OrderStatus {
+  DRAFT
+  CONFIRMED
+  PREPARING
+  READY
+  SERVED
+  COMPLETED
+  CANCELLED
+}
+
+model OrderItem {
+  id                   String               @id @default(uuid())
+  orderId              String               @map("order_id")
+  productId            String               @map("product_id")
+  variantId            String?              @map("variant_id")
+  quantity             Int                  @default(1)
+  unitPrice            Decimal              @map("unit_price") @db.Decimal(10, 2)
+  totalPrice           Decimal              @map("total_price") @db.Decimal(10, 2)
+  status               OrderItemStatus      @default(PENDING)
+  specialInstructions  String?              @map("special_instructions")
+  createdAt            DateTime             @default(now()) @map("created_at")
+
+  // Relations
+  order                Order                @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  product              Product              @relation(fields: [productId], references: [id])
+  variant              ProductVariant?      @relation(fields: [variantId], references: [id])
+  customizations       ItemCustomization[]
+
+  @@map("order_items")
+}
+
+enum OrderItemStatus {
+  PENDING
+  PREPARING
+  READY
+  SERVED
+}
+
+model ItemCustomization {
+  id                      String              @id @default(uuid())
+  orderItemId             String              @map("order_item_id")
+  customizationOptionId   String              @map("customization_option_id")
+  quantity                Int                 @default(1)
+
+  // Relations
+  orderItem               OrderItem           @relation(fields: [orderItemId], references: [id], onDelete: Cascade)
+  customizationOption     CustomizationOption @relation(fields: [customizationOptionId], references: [id])
+
+  @@map("item_customizations")
+}
+
+model Payment {
+  id            String        @id @default(uuid())
+  orderId       String        @map("order_id")
+  method        PaymentMethod
+  amount        Decimal       @db.Decimal(10, 2)
+  status        PaymentStatus @default(PENDING)
+  transactionId String?       @map("transaction_id")
+  processedAt   DateTime?     @map("processed_at")
+  processedById String?       @map("processed_by_id")
+
+  // Relations
+  order         Order         @relation(fields: [orderId], references: [id])
+  processedBy   User?         @relation("ProcessedPayments", fields: [processedById], references: [id])
+
+  @@map("payments")
+}
+
+enum PaymentMethod {
+  CASH
+  CARD
+  DIGITAL_WALLET
+  GIFT_CARD
+}
+
+enum PaymentStatus {
+  PENDING
+  COMPLETED
+  FAILED
+  REFUNDED
+}
+
+// Inventory & Stock
+model InventoryItem {
+  id              String             @id @default(uuid())
+  name            String
+  category        String?            @db.VarChar(100)
+  unit            String             @db.VarChar(50)
+  currentStock    Decimal            @default(0) @map("current_stock") @db.Decimal(10, 3)
+  minimumStock    Decimal            @default(0) @map("minimum_stock") @db.Decimal(10, 3)
+  costPerUnit     Decimal?           @map("cost_per_unit") @db.Decimal(10, 2)
+  supplier        String?
+  lastRestockedAt DateTime?          @map("last_restocked_at")
+
+  // Relations
+  recipes         ProductRecipe[]
+  movements       StockMovement[]
+
+  @@map("inventory_items")
+}
+
+model ProductRecipe {
+  id               String        @id @default(uuid())
+  productId        String        @map("product_id")
+  inventoryItemId  String        @map("inventory_item_id")
+  quantityNeeded   Decimal       @map("quantity_needed") @db.Decimal(10, 3)
+  unit             String        @db.VarChar(50)
+
+  // Relations
+  product          Product       @relation(fields: [productId], references: [id], onDelete: Cascade)
+  inventoryItem    InventoryItem @relation(fields: [inventoryItemId], references: [id])
+
+  @@map("product_recipes")
+}
+
+model StockMovement {
+  id               String        @id @default(uuid())
+  inventoryItemId  String        @map("inventory_item_id")
+  type             MovementType
+  quantity         Decimal       @db.Decimal(10, 3)
+  referenceId      String?       @map("reference_id")
+  notes            String?
+  createdById      String        @map("created_by_id")
+  createdAt        DateTime      @default(now()) @map("created_at")
+
+  // Relations
+  inventoryItem    InventoryItem @relation(fields: [inventoryItemId], references: [id])
+
+  @@map("stock_movements")
+}
+
+enum MovementType {
+  RESTOCK
+  CONSUMPTION
+  WASTE
+  ADJUSTMENT
+}
+
+// Additional indexes are defined in migration files
