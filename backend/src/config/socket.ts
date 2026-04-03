@@ -23,16 +23,26 @@ export const initializeSocketIO = (io: SocketIOServer): void => {
       const token = socket.handshake.auth?.token || socket.handshake.headers?.authorization?.replace('Bearer ', '');
       
       if (!token) {
+        // In development, allow unauthenticated connections for testing
+        if (process.env.NODE_ENV === 'development') {
+          logger.info('⚠️  Socket connected without token (development mode)');
+          return next();
+        }
         return next(new Error('Authentication token required'));
       }
 
       const decoded = jwt.verify(token, process.env.JWT_SECRET!) as any;
-      socket.userId = decoded.userId;
-      socket.userRole = decoded.role;
+      socket.userId = decoded.userId || decoded.sub;
+      socket.userRole = decoded.role || 'guest';
       
-      logger.info(`🔌 Socket authenticated for user: ${decoded.userId} (${decoded.role})`);
+      logger.info(`🔌 Socket authenticated for user: ${socket.userId} (${socket.userRole})`);
       next();
-    } catch (error) {
+    } catch (error: any) {
+      // In development, log but allow connection
+      if (process.env.NODE_ENV === 'development') {
+        logger.warn(`⚠️  Socket auth failed (development mode): ${error.message}`);
+        return next();
+      }
       logger.error('❌ Socket authentication failed:', error);
       next(new Error('Invalid authentication token'));
     }

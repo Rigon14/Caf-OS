@@ -16,8 +16,8 @@ export default function LoginPage() {
   const quickUsers = [
     { name: 'Manager', email: 'manager@cafeos.com', pin: '1234' },
     { name: 'Waiter', email: 'waiter1@cafeos.com', pin: '1111' },
-    { name: 'Barista', email: 'barista1@cafeos.com', pin: '2222' },
-    { name: 'Cashier', email: 'cashier@cafeos.com', pin: '3333' },
+    { name: 'Barista', email: 'barista1@cafeos.com', pin: '3333' },
+    { name: 'Admin', email: 'admin@cafeos.com', pin: '0000' },
   ];
 
   async function handleLogin(loginEmail: string, loginPin: string) {

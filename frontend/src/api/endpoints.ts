@@ -40,7 +40,7 @@ export const menuApi = {
 
 // ---- Orders ----
 export const ordersApi = {
-  create: (data: { tableId?: string; items: Array<{
+  create: (data: { tableId?: string; waiterId?: string; items: Array<{
     productId: string; variantId?: string; quantity: number;
     unitPrice: number; totalPrice: number; specialInstructions?: string;
   }>; notes?: string }) =>

@@ -51,7 +51,8 @@ export function useCreateOrder() {
   return useMutation({
     mutationFn: ordersApi.create,
     onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ['orders'] });
+      // Invalidate all orders queries (including those with parameters)
+      qc.invalidateQueries({ queryKey: ['orders'], exact: false });
       qc.invalidateQueries({ queryKey: ['tables'] });
     },
   });

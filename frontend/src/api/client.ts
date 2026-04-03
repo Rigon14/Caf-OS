@@ -10,13 +10,19 @@ api.interceptors.request.use((config) => {
   if (token) {
     config.headers.Authorization = `Bearer ${token}`;
   }
+  console.debug(`[API] ${config.method?.toUpperCase()} ${config.baseURL}${config.url}`);
   return config;
 });
 
 api.interceptors.response.use(
-  (res) => res,
+  (res) => {
+    console.debug(`[API] Response:`, res.status, res.data);
+    return res;
+  },
   async (error) => {
     const original = error.config;
+    console.error(`[API] Error:`, error.response?.status, error.message, error.response?.data);
+    
     if (error.response?.status === 401 && !original._retry) {
       original._retry = true;
       const refreshToken = localStorage.getItem('cafeos_refresh_token');
@@ -28,7 +34,8 @@ api.interceptors.response.use(
           localStorage.setItem('cafeos_refresh_token', data.data.tokens.refreshToken);
           original.headers.Authorization = `Bearer ${newToken}`;
           return api(original);
-        } catch {
+        } catch (retryError) {
+          console.error('[API] Token refresh failed:', retryError);
           localStorage.removeItem('cafeos_token');
           localStorage.removeItem('cafeos_refresh_token');
           window.location.href = '/login';

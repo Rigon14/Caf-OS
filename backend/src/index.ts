@@ -18,7 +18,7 @@ dotenv.config();
 import { errorHandler, notFound } from '@/middleware/errorMiddleware';
 import { rateLimiter } from '@/middleware/rateLimiter';
 import logger from '@/utils/logger';
-import { connectDatabase } from '@/config/database';
+import { connectDatabase, disconnectDatabase } from '@/config/database';
 import { connectRedis } from '@/config/redis';
 import { initializeSocketIO } from '@/config/socket';
 
@@ -119,18 +119,35 @@ const startServer = async () => {
 };
 
 // Handle graceful shutdown
+const shutdown = async () => {
+  try {
+    logger.info('Shutting down gracefully...');
+    httpServer.close(async () => {
+      logger.info('HTTP server closed');
+      await disconnectDatabase();
+      logger.info('Database disconnected');
+      process.exit(0);
+    });
+    
+    // Force exit after 10 seconds if server doesn't close
+    setTimeout(() => {
+      logger.error('Forced shutdown after timeout');
+      process.exit(1);
+    }, 10000);
+  } catch (error) {
+    logger.error('Error during shutdown:', error);
+    process.exit(1);
+  }
+};
+
 process.on('SIGTERM', () => {
   logger.info('SIGTERM received, shutting down gracefully');
-  httpServer.close(() => {
-    logger.info('Process terminated');
-  });
+  shutdown();
 });
 
 process.on('SIGINT', () => {
   logger.info('SIGINT received, shutting down gracefully');
-  httpServer.close(() => {
-    logger.info('Process terminated');
-  });
+  shutdown();
 });
 
 startServer();

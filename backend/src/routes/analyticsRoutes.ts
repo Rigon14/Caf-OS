@@ -4,10 +4,17 @@
 
 import express, { Request, Response } from 'express';
 import { asyncHandler } from '@/middleware/errorMiddleware';
+import { validate } from '@/middleware/validate';
+import { popularItemsQuerySchema } from '@/validators/schemas';
+import { authenticate, requireRole } from '@/middleware/authMiddleware';
 import getPrismaClient from '@/config/database';
 
 const router = express.Router();
 const prisma = getPrismaClient();
+
+// All analytics routes require authentication + manager/admin role
+router.use(authenticate);
+router.use(requireRole('ADMIN', 'MANAGER'));
 
 /**
  * @route   GET /api/analytics/dashboard
@@ -65,9 +72,9 @@ router.get('/dashboard', asyncHandler(async (req: Request, res: Response) => {
  * @desc    Get most popular items
  * @access  Private
  */
-router.get('/popular-items', asyncHandler(async (req: Request, res: Response) => {
+router.get('/popular-items', validate(popularItemsQuerySchema, 'query'), asyncHandler(async (req: Request, res: Response) => {
   const { days = 7 } = req.query;
-  const daysBack = parseInt(days as string);
+  const daysBack = Number(days);
   
   const startDate = new Date();
   startDate.setDate(startDate.getDate() - daysBack);

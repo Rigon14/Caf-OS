@@ -4,10 +4,16 @@
 
 import express, { Request, Response } from 'express';
 import { asyncHandler } from '@/middleware/errorMiddleware';
+import { validate } from '@/middleware/validate';
+import { updateTableStatusSchema } from '@/validators/schemas';
+import { authenticate } from '@/middleware/authMiddleware';
 import getPrismaClient from '@/config/database';
 
 const router = express.Router();
 const prisma = getPrismaClient();
+
+// All table routes require authentication
+router.use(authenticate);
 
 /**
  * @route   GET /api/tables
@@ -54,7 +60,7 @@ router.get('/', asyncHandler(async (req: Request, res: Response) => {
  * @desc    Update table status
  * @access  Private
  */
-router.put('/:id/status', asyncHandler(async (req: Request, res: Response) => {
+router.put('/:id/status', validate(updateTableStatusSchema), asyncHandler(async (req: Request, res: Response) => {
   const { id } = req.params;
   const { status } = req.body;
 

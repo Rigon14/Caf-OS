@@ -4,18 +4,21 @@
 
 import express, { Request, Response } from 'express';
 import { asyncHandler } from '@/middleware/errorMiddleware';
+import { authenticate, requireRole } from '@/middleware/authMiddleware';
 import getPrismaClient from '@/config/database';
 
 const router = express.Router();
 const prisma = getPrismaClient();
+
+// All user routes require authentication
+router.use(authenticate);
 
 /**
  * @route   GET /api/users
  * @desc    Get all users (filtered by role)
  * @access  Private (Manager/Admin only)
  */
-router.get('/', asyncHandler(async (req: Request, res: Response) => {
-  // TODO: Add authentication middleware
+router.get('/', requireRole('ADMIN', 'MANAGER'), asyncHandler(async (req: Request, res: Response) => {
   
   const users = await prisma.user.findMany({
     select: {

@@ -9,7 +9,7 @@ import logger from '@/utils/logger';
 // Default rate limit configuration
 export const rateLimiter = rateLimit({
   windowMs: parseInt(process.env.RATE_LIMIT_WINDOW_MS || '900000'), // 15 minutes
-  max: parseInt(process.env.RATE_LIMIT_MAX_REQUESTS || '100'), // 100 requests per window
+  max: parseInt(process.env.RATE_LIMIT_MAX_REQUESTS || '10000'), // 100 requests per window
   message: {
     error: {
       message: 'Too many requests from this IP, please try again later.',

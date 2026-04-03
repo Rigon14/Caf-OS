@@ -21,9 +21,10 @@ const statusFlow: Record<string, OrderStatus[]> = {
 
 const filterTabs: { label: string; status?: OrderStatus }[] = [
   { label: 'All' },
-  { label: 'Active', status: 'CONFIRMED' },
+  { label: 'Confirmed', status: 'CONFIRMED' },
   { label: 'Preparing', status: 'PREPARING' },
   { label: 'Ready', status: 'READY' },
+  { label: 'Served', status: 'SERVED' }, // Orders ready for payment
   { label: 'Completed', status: 'COMPLETED' },
 ];
 

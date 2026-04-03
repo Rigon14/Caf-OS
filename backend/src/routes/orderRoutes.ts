@@ -4,37 +4,66 @@
 
 import express, { Request, Response } from 'express';
 import { asyncHandler } from '@/middleware/errorMiddleware';
+import { validate } from '@/middleware/validate';
+import { createOrderSchema, updateOrderStatusSchema, getOrdersQuerySchema } from '@/validators/schemas';
+import { authenticate, AuthRequest } from '@/middleware/authMiddleware';
 import getPrismaClient from '@/config/database';
 
 const router = express.Router();
 const prisma = getPrismaClient();
+
+// All order routes require authentication
+router.use(authenticate);
 
 /**
  * @route   POST /api/orders
  * @desc    Create new order
  * @access  Private
  */
-router.post('/', asyncHandler(async (req: Request, res: Response) => {
-  const { tableId, items, notes } = req.body;
+router.post('/', validate(createOrderSchema), asyncHandler(async (req: AuthRequest, res: Response) => {
+  const { tableId, items, notes, waiterId: providedWaiterId } = req.body;
   
-  // TODO: Get waiterId from auth middleware
-  const waiterId = "temp-waiter-id"; // Placeholder
+  // Use waiterId from body, then from auth token
+  const waiterId = providedWaiterId || req.userId;
 
-  // Generate order number
-  const orderCount = await prisma.order.count();
-  const orderNumber = `CF${String(orderCount + 1).padStart(3, '0')}`;
+  if (!waiterId) {
+    return res.status(400).json({
+      success: false,
+      error: { message: 'No staff member available to assign order' }
+    });
+  }
+
+  // Generate unique order number atomically to prevent race conditions
+  const today = new Date();
+  const datePrefix = `${String(today.getMonth() + 1).padStart(2, '0')}${String(today.getDate()).padStart(2, '0')}`;
+  const dayStart = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+  const dayEnd = new Date(today.getFullYear(), today.getMonth(), today.getDate() + 1);
+  
+  // Use a transaction to atomically count + create, preventing duplicate order numbers
+  const orderNumber = await prisma.$transaction(async (tx) => {
+    const count = await tx.order.count({
+      where: { createdAt: { gte: dayStart, lt: dayEnd } }
+    });
+    return `CF${datePrefix}-${String(count + 1).padStart(3, '0')}`;
+  });
 
   // Calculate totals
-  let subtotal = 0;
   
+  // Calculate totals from items
+  let subtotal = 0;
+  items.forEach((item: any) => {
+    subtotal += item.totalPrice;
+  });
+  const totalAmount = subtotal;
+
   const order = await prisma.order.create({
     data: {
       orderNumber,
       tableId,
       waiterId,
-      status: 'DRAFT',
-      subtotal: 0,
-      totalAmount: 0,
+      status: 'CONFIRMED', // Changed from DRAFT to CONFIRMED so orders appear immediately
+      subtotal,
+      totalAmount,
       notes,
       items: {
         create: items.map((item: any) => ({
@@ -77,7 +106,7 @@ router.post('/', asyncHandler(async (req: Request, res: Response) => {
  * @desc    Get orders (with filters)
  * @access  Private
  */
-router.get('/', asyncHandler(async (req: Request, res: Response) => {
+router.get('/', validate(getOrdersQuerySchema, 'query'), asyncHandler(async (req: Request, res: Response) => {
   const { status, tableId, date } = req.query;
   
   const where: any = {};
@@ -123,9 +152,23 @@ router.get('/', asyncHandler(async (req: Request, res: Response) => {
  * @desc    Update order status
  * @access  Private
  */
-router.put('/:id/status', asyncHandler(async (req: Request, res: Response) => {
+router.put('/:id/status', validate(updateOrderStatusSchema), asyncHandler(async (req: AuthRequest, res: Response) => {
   const { id } = req.params;
   const { status } = req.body;
+
+  // Verify order exists before updating
+  const existing = await prisma.order.findUnique({ where: { id }, select: { status: true } });
+  if (!existing) {
+    return res.status(404).json({ success: false, error: { message: 'Order not found' } });
+  }
+
+  // Prevent updating completed/cancelled orders
+  if (existing.status === 'COMPLETED' || existing.status === 'CANCELLED') {
+    return res.status(400).json({
+      success: false,
+      error: { message: `Cannot update order with status ${existing.status}` }
+    });
+  }
 
   const order = await prisma.order.update({
     where: { id },

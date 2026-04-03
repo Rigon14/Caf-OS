@@ -4,10 +4,14 @@
 
 import express, { Request, Response } from 'express';
 import { asyncHandler } from '@/middleware/errorMiddleware';
+import { authenticate } from '@/middleware/authMiddleware';
 import getPrismaClient from '@/config/database';
 
 const router = express.Router();
 const prisma = getPrismaClient();
+
+// All inventory routes require authentication
+router.use(authenticate);
 
 /**
  * @route   GET /api/inventory/items
@@ -31,13 +35,19 @@ router.get('/items', asyncHandler(async (req: Request, res: Response) => {
  * @access  Private
  */
 router.get('/alerts', asyncHandler(async (req: Request, res: Response) => {
-  const lowStockItems = await prisma.inventoryItem.findMany({
-    where: {
-      currentStock: {
-        lte: prisma.inventoryItem.fields.minimumStock
-      }
-    }
-  });
+  // Use raw SQL to compare currentStock <= minimumStock since Prisma
+  // doesn't support field-to-field comparisons in where clauses
+  const lowStockItems = await prisma.$queryRaw`
+    SELECT id, name, category, unit,
+           current_stock AS "currentStock",
+           minimum_stock AS "minimumStock",
+           cost_per_unit AS "costPerUnit",
+           supplier,
+           last_restocked_at AS "lastRestockedAt"
+    FROM inventory_items
+    WHERE current_stock <= minimum_stock
+    ORDER BY name ASC
+  `;
 
   res.json({
     success: true,

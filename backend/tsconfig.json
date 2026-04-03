@@ -27,7 +27,7 @@
     "declarationMap": true,
     "sourceMap": true,
     "outDir": "./dist",
-    "rootDir": "./src",
+    "rootDir": ".",
     "removeComments": true,
     "experimentalDecorators": true,
     "emitDecoratorMetadata": true,

@@ -2,6 +2,7 @@ import { useState, useMemo } from 'react';
 import { useSearchParams, useNavigate } from 'react-router-dom';
 import { useCategories, useProducts, useCreateOrder, useTables } from '@/hooks/useData';
 import { useCartStore } from '@/stores/cartStore';
+import { useAuthStore } from '@/stores/authStore';
 import { useUIStore } from '@/stores/uiStore';
 import Card from '@/components/ui/Card';
 import Button from '@/components/ui/Button';
@@ -21,6 +22,7 @@ export default function MenuPage() {
   const createOrder = useCreateOrder();
   const addToast = useUIStore((s) => s.addToast);
   const cart = useCartStore();
+  const user = useAuthStore((s) => s.user);
 
   const [activeCat, setActiveCat] = useState<string | null>(null);
   const [customizing, setCustomizing] = useState<Product | null>(null);
@@ -66,10 +68,23 @@ export default function MenuPage() {
   }
 
   async function submitOrder() {
-    if (cart.items.length === 0) return;
+    if (cart.items.length === 0) {
+      addToast({ type: 'warning', message: 'Cart is empty' });
+      return;
+    }
+
+    if (!user?.id) {
+      addToast({ type: 'error', message: 'You must be logged in to place an order' });
+      console.error('submitOrder: user not defined', { user });
+      return;
+    }
+
     try {
+      console.log('submitOrder: Starting order creation', { items: cart.items.length, user: user?.id });
+      
       const orderData = {
         tableId: cart.tableId ?? undefined,
+        waiterId: user.id, // Pass logged-in user as waiter
         notes: cart.notes || undefined,
         items: cart.items.map((item) => ({
           productId: item.product.id,
@@ -80,13 +95,20 @@ export default function MenuPage() {
           specialInstructions: item.specialInstructions,
         })),
       };
-      await createOrder.mutateAsync(orderData);
+      
+      console.log('submitOrder: Sending to API', orderData);
+      
+      const result = await createOrder.mutateAsync(orderData);
+      console.log('submitOrder: Success!', result);
+      
       cart.clear();
       setCartOpen(false);
       addToast({ type: 'success', message: 'Order placed successfully!' });
       navigate('/orders');
-    } catch {
-      addToast({ type: 'error', message: 'Failed to place order' });
+    } catch (error) {
+      console.error('submitOrder: Failed', error);
+      const message = error instanceof Error ? error.message : 'Failed to place order';
+      addToast({ type: 'error', message });
     }
   }
 

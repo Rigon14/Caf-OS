@@ -135,6 +135,8 @@ model Product {
   orderItems       OrderItem[]
   recipes          ProductRecipe[]
 
+  @@index([categoryId])
+  @@index([isActive])
   @@map("products")
 }
 
@@ -211,6 +213,11 @@ model Order {
   items          OrderItem[]
   payments       Payment[]
 
+  @@index([tableId])
+  @@index([waiterId])
+  @@index([status])
+  @@index([createdAt])
+  @@index([status, createdAt])
   @@map("orders")
 }
 
@@ -242,6 +249,9 @@ model OrderItem {
   variant              ProductVariant?      @relation(fields: [variantId], references: [id])
   customizations       ItemCustomization[]
 
+  @@index([orderId])
+  @@index([productId])
+  @@index([status])
   @@map("order_items")
 }
 
@@ -279,6 +289,8 @@ model Payment {
   order         Order         @relation(fields: [orderId], references: [id])
   processedBy   User?         @relation("ProcessedPayments", fields: [processedById], references: [id])
 
+  @@index([orderId])
+  @@index([status])
   @@map("payments")
 }
 

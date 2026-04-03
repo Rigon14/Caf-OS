@@ -4,10 +4,14 @@
 
 import express, { Request, Response } from 'express';
 import { asyncHandler } from '@/middleware/errorMiddleware';
+import { authenticate } from '@/middleware/authMiddleware';
 import getPrismaClient from '@/config/database';
 
 const router = express.Router();
 const prisma = getPrismaClient();
+
+// All menu routes require authentication
+router.use(authenticate);
 
 /**
  * @route   GET /api/menu/categories
